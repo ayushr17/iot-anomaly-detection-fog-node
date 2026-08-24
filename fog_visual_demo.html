@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fog IoT Anomaly Detection Demo</title>
+  <style>
+    :root {
+      --bg: #f7f8fb;
+      --ink: #17202a;
+      --muted: #657386;
+      --line: #d7dde7;
+      --device: #216869;
+      --fog: #4169a8;
+      --model: #6f4e9b;
+      --cloud: #2f7d54;
+      --alert: #b6403a;
+      --safe: #1f8a5f;
+      --warn: #c46a1b;
+      --neutral: #53606f;
+      --panel: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background: var(--bg);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 18px 26px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid #b9c2cf;
+      background: #ffffff;
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    button.primary {
+      border-color: #27548a;
+      background: #27548a;
+      color: white;
+    }
+
+    .speed-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px;
+      border: 1px solid #b9c2cf;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+
+    .speed-control button {
+      min-width: 42px;
+      padding: 7px 9px;
+      border: 0;
+      background: transparent;
+    }
+
+    .speed-control button.active-speed {
+      background: #27548a;
+      color: white;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 18px;
+      padding: 18px;
+    }
+
+    .stage {
+      position: relative;
+      min-height: 640px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background:
+        linear-gradient(90deg, rgba(23, 32, 42, 0.04) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(23, 32, 42, 0.04) 1px, transparent 1px),
+        #ffffff;
+      background-size: 42px 42px;
+    }
+
+    .flow-line {
+      position: absolute;
+      height: 3px;
+      background: #c3cad6;
+      transform-origin: left center;
+      z-index: 1;
+    }
+
+    .node {
+      position: absolute;
+      z-index: 2;
+      width: 190px;
+      min-height: 112px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 8px 22px rgba(26, 39, 58, 0.08);
+    }
+
+    .node.active {
+      outline: 3px solid rgba(39, 84, 138, 0.2);
+      transform: translateY(-2px);
+    }
+
+    .node .icon {
+      width: 32px;
+      height: 32px;
+      margin-bottom: 9px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      color: white;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .node h2 {
+      margin: 0 0 5px;
+      font-size: 16px;
+    }
+
+    .node p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    #iot {
+      left: 5%;
+      top: 60px;
+    }
+
+    #fog {
+      left: 38%;
+      top: 60px;
+    }
+
+    #model {
+      left: 38%;
+      top: 312px;
+    }
+
+    #cloud {
+      right: 6%;
+      top: 60px;
+    }
+
+    #alert {
+      right: 6%;
+      top: 312px;
+    }
+
+    #iot .icon { background: var(--device); }
+    #fog .icon { background: var(--fog); }
+    #model .icon { background: var(--model); }
+    #cloud .icon { background: var(--neutral); }
+    #alert .icon { background: var(--neutral); }
+
+    #cloud.outcome-safe .icon {
+      background: var(--cloud);
+    }
+
+    #alert.outcome-suspicious .icon {
+      background: var(--alert);
+    }
+
+    .chunk-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .chunk {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 58px;
+      height: 58px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      background: #53606f;
+      color: white;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      font-size: 12px;
+      box-shadow: 0 10px 24px rgba(26, 39, 58, 0.26);
+      transition: left 900ms ease, top 900ms ease, background 220ms ease, opacity 220ms ease;
+    }
+
+    .chunk strong {
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .chunk span {
+      font-size: 10px;
+      line-height: 1;
+    }
+
+    .chunk.safe {
+      background: var(--safe);
+    }
+
+    .chunk.suspicious {
+      background: var(--alert);
+    }
+
+    .chunk.waiting {
+      background: var(--neutral);
+    }
+
+    .stats {
+      position: absolute;
+      left: 5%;
+      bottom: 28px;
+      display: grid;
+      grid-template-columns: repeat(3, 150px);
+      gap: 12px;
+    }
+
+    .stat {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: white;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 24px;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    aside {
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      gap: 14px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: white;
+      padding: 15px;
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+
+    .current {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      min-height: 62px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfe;
+    }
+
+    .metric span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .metric strong {
+      font-size: 16px;
+    }
+
+    .decision {
+      border-left: 5px solid var(--line);
+      padding: 12px;
+      border-radius: 8px;
+      background: #fbfcfe;
+      line-height: 1.45;
+      font-size: 14px;
+    }
+
+    .reason-list {
+      margin: 10px 0 0;
+      padding-left: 18px;
+    }
+
+    .reason-list li {
+      margin: 5px 0;
+    }
+
+    .baseline {
+      display: grid;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .baseline strong {
+      color: var(--ink);
+    }
+
+    .decision.safe {
+      border-color: var(--safe);
+    }
+
+    .decision.suspicious {
+      border-color: var(--alert);
+    }
+
+    .log {
+      overflow: auto;
+      max-height: 360px;
+      padding-right: 4px;
+    }
+
+    .log-row {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 8px;
+      padding: 9px 0;
+      border-bottom: 1px solid #edf0f5;
+      font-size: 13px;
+    }
+
+    .badge {
+      align-self: start;
+      width: 72px;
+      text-align: center;
+      border-radius: 999px;
+      padding: 4px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      color: white;
+    }
+
+    .badge.safe {
+      background: var(--safe);
+    }
+
+    .badge.suspicious {
+      background: var(--alert);
+    }
+
+    @media (max-width: 980px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .stage {
+        min-height: 720px;
+      }
+
+      #iot { left: 6%; top: 40px; }
+      #fog { left: 6%; top: 205px; }
+      #model { left: 6%; top: 370px; }
+      #cloud { left: calc(100% - 230px); top: 205px; }
+      #alert { left: calc(100% - 230px); top: 370px; }
+
+      .stats {
+        grid-template-columns: repeat(3, minmax(90px, 1fr));
+        left: 6%;
+        right: 6%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>IoT to Fog Anomaly Detection Demo</h1>
+        <p class="subtitle">Device metadata is inspected at the fog node, scored by Isolation Forest, then sent to cloud or alert handling.</p>
+      </div>
+      <div class="controls">
+        <button class="primary" id="playBtn">Start</button>
+        <button id="prevBtn">Previous Step</button>
+        <button id="stepBtn">Step</button>
+        <button id="resetBtn">Reset</button>
+        <div class="speed-control" aria-label="Playback speed">
+          <button class="speedBtn" data-speed="0.5">0.5x</button>
+          <button class="speedBtn active-speed" data-speed="1">1x</button>
+          <button class="speedBtn" data-speed="2">2x</button>
+          <button class="speedBtn" data-speed="4">4x</button>
+          <button class="speedBtn" data-speed="8">8x</button>
+          <button class="speedBtn" data-speed="16">16x</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="stage" id="stage" aria-label="System flow visualization">
+        <div class="flow-line" id="lineIotFog"></div>
+        <div class="flow-line" id="lineFogModel"></div>
+        <div class="flow-line" id="lineModelCloud"></div>
+        <div class="flow-line" id="lineModelAlert"></div>
+
+        <article class="node" id="iot">
+          <div class="icon">IoT</div>
+          <h2>IoT Devices</h2>
+          <p>Devices send transmission metadata such as time gap, chunks, and payload size.</p>
+        </article>
+
+        <article class="node" id="fog">
+          <div class="icon">F</div>
+          <h2>Fog Node</h2>
+          <p>Nearby fog layer receives data first and extracts behavior features.</p>
+        </article>
+
+        <article class="node" id="model">
+          <div class="icon">ML</div>
+          <h2>Isolation Forest</h2>
+          <p>The trained model checks whether the behavior is normal or unusual.</p>
+        </article>
+
+        <article class="node" id="cloud">
+          <div class="icon">C</div>
+          <h2>Cloud</h2>
+          <p>Safe transmissions are forwarded for storage and processing.</p>
+        </article>
+
+        <article class="node" id="alert">
+          <div class="icon">!</div>
+          <h2>Alert / Block</h2>
+          <p>Suspicious transmissions are logged, inspected, or blocked.</p>
+        </article>
+
+        <div class="chunk-layer" id="chunkLayer"></div>
+
+        <div class="stats">
+          <div class="stat"><strong id="totalCount">0</strong><span>processed</span></div>
+          <div class="stat"><strong id="safeCount">0</strong><span>sent to cloud</span></div>
+          <div class="stat"><strong id="alertCount">0</strong><span>suspicious</span></div>
+        </div>
+      </section>
+
+      <aside>
+        <section class="panel">
+          <h2>Current Transmission</h2>
+          <div class="current">
+            <div class="metric"><span>Device</span><strong id="deviceId">-</strong></div>
+            <div class="metric"><span>Time Interval</span><strong id="interval">-</strong></div>
+            <div class="metric"><span>Chunks</span><strong id="chunks">-</strong></div>
+            <div class="metric"><span>Total Size</span><strong id="size">-</strong></div>
+            <div class="metric"><span>Avg Chunk</span><strong id="avg">-</strong></div>
+            <div class="metric"><span>ML Score</span><strong id="score">-</strong></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Decision</h2>
+          <div class="decision" id="decision">Press Start to begin the visual demo.</div>
+        </section>
+
+        <section class="panel">
+          <h2>Normal Baseline</h2>
+          <div class="baseline" id="baseline">
+            <div>Select a transmission to see this device's normal range.</div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Fog Node Log</h2>
+          <div class="log" id="log"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const transmissions = [{"device_id": "camera_01", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 14, "total_data_size": 13762, "avg_chunk_size": 983.0, "prediction": "safe", "anomaly_score": 0.1202464337567797, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 15.0, "num_chunks": 15, "total_data_size": 17430, "avg_chunk_size": 1162.0, "prediction": "safe", "anomaly_score": 0.1046181396864, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 15.0, "num_chunks": 18, "total_data_size": 16398, "avg_chunk_size": 911.0, "prediction": "safe", "anomaly_score": 0.0793967606678479, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 12.0, "num_chunks": 17, "total_data_size": 17782, "avg_chunk_size": 1046.0, "prediction": "safe", "anomaly_score": 0.1456243124065837, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 14.0, "num_chunks": 19, "total_data_size": 18506, "avg_chunk_size": 974.0, "prediction": "safe", "anomaly_score": 0.0981304589858821, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 11.0, "num_chunks": 19, "total_data_size": 21223, "avg_chunk_size": 1117.0, "prediction": "safe", "anomaly_score": 0.1221495334692068, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 14.0, "num_chunks": 14, "total_data_size": 17654, "avg_chunk_size": 1261.0, "prediction": "safe", "anomaly_score": 0.0935873375194102, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 12, "total_data_size": 11040, "avg_chunk_size": 920.0, "prediction": "safe", "anomaly_score": 0.0616368994349857, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 15.0, "num_chunks": 20, "total_data_size": 25800, "avg_chunk_size": 1290.0, "prediction": "suspicious", "anomaly_score": -0.0516286488385032, "violation_count": 0, "feature_violations": NaN, "decision_source": "ml_model", "action": "inspect"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 14.0, "num_chunks": 13, "total_data_size": 12831, "avg_chunk_size": 987.0, "prediction": "safe", "anomaly_score": 0.117764675627695, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 18, "total_data_size": 20358, "avg_chunk_size": 1131.0, "prediction": "safe", "anomaly_score": 0.1300722877418307, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 12.0, "num_chunks": 13, "total_data_size": 12753, "avg_chunk_size": 981.0, "prediction": "safe", "anomaly_score": 0.1166718750505208, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 8.0, "num_chunks": 12, "total_data_size": 13596, "avg_chunk_size": 1133.0, "prediction": "safe", "anomaly_score": 0.0591445390422581, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 12.0, "num_chunks": 17, "total_data_size": 19941, "avg_chunk_size": 1173.0, "prediction": "safe", "anomaly_score": 0.1322301209052859, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 16, "total_data_size": 15792, "avg_chunk_size": 987.0, "prediction": "safe", "anomaly_score": 0.1384682357037343, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 9.0, "num_chunks": 20, "total_data_size": 18160, "avg_chunk_size": 908.0, "prediction": "safe", "anomaly_score": 0.0569596455497838, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 14.0, "num_chunks": 13, "total_data_size": 12961, "avg_chunk_size": 997.0, "prediction": "safe", "anomaly_score": 0.1143315570238023, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 10.0, "num_chunks": 13, "total_data_size": 16159, "avg_chunk_size": 1243.0, "prediction": "safe", "anomaly_score": 0.1041065006091528, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 14.0, "num_chunks": 17, "total_data_size": 17867, "avg_chunk_size": 1051.0, "prediction": "safe", "anomaly_score": 0.1196050491154106, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 15.0, "num_chunks": 17, "total_data_size": 17697, "avg_chunk_size": 1041.0, "prediction": "safe", "anomaly_score": 0.0857069713644641, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 1.0, "num_chunks": 17, "total_data_size": 14637, "avg_chunk_size": 861.0, "prediction": "safe", "anomaly_score": 0.049004636055897, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 0.0, "num_chunks": 44, "total_data_size": 111276, "avg_chunk_size": 2529.0, "prediction": "suspicious", "anomaly_score": -0.0542222411036442, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 9.0, "num_chunks": 29, "total_data_size": 24969, "avg_chunk_size": 861.0, "prediction": "suspicious", "anomaly_score": -0.022123492255068, "violation_count": 1, "feature_violations": "many_chunks", "decision_source": "ml_model", "action": "inspect"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 0.0, "num_chunks": 17, "total_data_size": 36159, "avg_chunk_size": 2127.0, "prediction": "suspicious", "anomaly_score": -0.0252512012416846, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 0.0, "num_chunks": 10, "total_data_size": 2830, "avg_chunk_size": 283.0, "prediction": "suspicious", "anomaly_score": -0.0558176628642954, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "camera_01", "device_type": "security_camera", "time_interval": 65.0, "num_chunks": 17, "total_data_size": 14637, "avg_chunk_size": 861.0, "prediction": "safe", "anomaly_score": 0.0406227778315254, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 10, "total_data_size": 7800, "avg_chunk_size": 780.0, "prediction": "safe", "anomaly_score": 0.0062036818647942, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 11.0, "num_chunks": 11, "total_data_size": 9570, "avg_chunk_size": 870.0, "prediction": "safe", "anomaly_score": 0.0972708477425442, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 17.0, "num_chunks": 15, "total_data_size": 12270, "avg_chunk_size": 818.0, "prediction": "safe", "anomaly_score": 0.1119437900017245, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 15.0, "num_chunks": 15, "total_data_size": 13905, "avg_chunk_size": 927.0, "prediction": "safe", "anomaly_score": 0.149229141718368, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 17.0, "num_chunks": 14, "total_data_size": 13104, "avg_chunk_size": 936.0, "prediction": "safe", "anomaly_score": 0.1177175446747939, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 11.0, "num_chunks": 14, "total_data_size": 11984, "avg_chunk_size": 856.0, "prediction": "safe", "anomaly_score": 0.1176916022376731, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 11.0, "num_chunks": 11, "total_data_size": 11935, "avg_chunk_size": 1085.0, "prediction": "safe", "anomaly_score": 0.138114892628056, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 14.0, "num_chunks": 12, "total_data_size": 14364, "avg_chunk_size": 1197.0, "prediction": "safe", "anomaly_score": 0.1092986355318346, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 15.0, "num_chunks": 15, "total_data_size": 15540, "avg_chunk_size": 1036.0, "prediction": "safe", "anomaly_score": 0.1418449841509318, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 12.0, "num_chunks": 13, "total_data_size": 14339, "avg_chunk_size": 1103.0, "prediction": "safe", "anomaly_score": 0.1416506793669794, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 18.0, "num_chunks": 10, "total_data_size": 11530, "avg_chunk_size": 1153.0, "prediction": "safe", "anomaly_score": 0.0647588854979765, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 16.0, "num_chunks": 16, "total_data_size": 15008, "avg_chunk_size": 938.0, "prediction": "safe", "anomaly_score": 0.1180879972551716, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 10.0, "num_chunks": 13, "total_data_size": 12337, "avg_chunk_size": 949.0, "prediction": "safe", "anomaly_score": 0.0970478298960051, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 11.0, "num_chunks": 17, "total_data_size": 13855, "avg_chunk_size": 815.0, "prediction": "safe", "anomaly_score": 0.0853648105249849, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 12.0, "num_chunks": 13, "total_data_size": 15509, "avg_chunk_size": 1193.0, "prediction": "safe", "anomaly_score": 0.1394590000726797, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 17.0, "num_chunks": 17, "total_data_size": 20332, "avg_chunk_size": 1196.0, "prediction": "safe", "anomaly_score": 0.0434305647359866, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 11, "total_data_size": 13288, "avg_chunk_size": 1208.0, "prediction": "safe", "anomaly_score": 0.1022159334542416, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 17.0, "num_chunks": 16, "total_data_size": 13360, "avg_chunk_size": 835.0, "prediction": "safe", "anomaly_score": 0.1165773201924526, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 13, "total_data_size": 10998, "avg_chunk_size": 846.0, "prediction": "safe", "anomaly_score": 0.1435931020162154, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 17.0, "num_chunks": 13, "total_data_size": 15041, "avg_chunk_size": 1157.0, "prediction": "safe", "anomaly_score": 0.1062181170777607, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 1.0, "num_chunks": 33, "total_data_size": 73458, "avg_chunk_size": 2226.0, "prediction": "suspicious", "anomaly_score": -0.0494725450329999, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 1.0, "num_chunks": 18, "total_data_size": 20736, "avg_chunk_size": 1152.0, "prediction": "safe", "anomaly_score": 0.0248520126984366, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 13.0, "num_chunks": 32, "total_data_size": 36864, "avg_chunk_size": 1152.0, "prediction": "suspicious", "anomaly_score": 0.0118545639921325, "violation_count": 2, "feature_violations": "many_chunks|large_total_size", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 0.0, "num_chunks": 18, "total_data_size": 44028, "avg_chunk_size": 2446.0, "prediction": "suspicious", "anomaly_score": -0.0494725450329999, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 0.0, "num_chunks": 7, "total_data_size": 1820, "avg_chunk_size": 260.0, "prediction": "suspicious", "anomaly_score": -0.0498984917506699, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "camera_02", "device_type": "security_camera", "time_interval": 75.0, "num_chunks": 18, "total_data_size": 20736, "avg_chunk_size": 1152.0, "prediction": "suspicious", "anomaly_score": -0.0030662664049808, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "ml_model", "action": "inspect"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 3, "total_data_size": 345, "avg_chunk_size": 115.0, "prediction": "safe", "anomaly_score": 0.1631980040014893, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 5.0, "num_chunks": 3, "total_data_size": 459, "avg_chunk_size": 153.0, "prediction": "safe", "anomaly_score": 0.1192359995783941, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 4, "total_data_size": 736, "avg_chunk_size": 184.0, "prediction": "suspicious", "anomaly_score": 0.0291951746650782, "violation_count": 2, "feature_violations": "large_total_size|large_avg_chunk", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 3, "total_data_size": 486, "avg_chunk_size": 162.0, "prediction": "safe", "anomaly_score": 0.1699423580894788, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 9.0, "num_chunks": 4, "total_data_size": 660, "avg_chunk_size": 165.0, "prediction": "safe", "anomaly_score": 0.0834580401032237, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 2, "total_data_size": 316, "avg_chunk_size": 158.0, "prediction": "safe", "anomaly_score": 0.1433375303197603, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 3, "total_data_size": 516, "avg_chunk_size": 172.0, "prediction": "safe", "anomaly_score": 0.1481775205175227, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 4, "total_data_size": 384, "avg_chunk_size": 96.0, "prediction": "safe", "anomaly_score": 0.0907908877037803, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 5.0, "num_chunks": 2, "total_data_size": 294, "avg_chunk_size": 147.0, "prediction": "safe", "anomaly_score": 0.1290285896632558, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 4, "total_data_size": 640, "avg_chunk_size": 160.0, "prediction": "safe", "anomaly_score": 0.1029424733064341, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 5.0, "num_chunks": 2, "total_data_size": 326, "avg_chunk_size": 163.0, "prediction": "safe", "anomaly_score": 0.1002721257871677, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 3, "total_data_size": 279, "avg_chunk_size": 93.0, "prediction": "safe", "anomaly_score": 0.1156323899715406, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 4, "total_data_size": 640, "avg_chunk_size": 160.0, "prediction": "safe", "anomaly_score": 0.0730263877267566, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 2, "total_data_size": 262, "avg_chunk_size": 131.0, "prediction": "safe", "anomaly_score": 0.13412113336043, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 3, "total_data_size": 507, "avg_chunk_size": 169.0, "prediction": "safe", "anomaly_score": 0.1549041866149686, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 5.0, "num_chunks": 4, "total_data_size": 556, "avg_chunk_size": 139.0, "prediction": "safe", "anomaly_score": 0.0812752218800447, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 4, "total_data_size": 676, "avg_chunk_size": 169.0, "prediction": "safe", "anomaly_score": 0.0494704394602152, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 2, "total_data_size": 308, "avg_chunk_size": 154.0, "prediction": "safe", "anomaly_score": 0.1412225852272007, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 2, "total_data_size": 188, "avg_chunk_size": 94.0, "prediction": "safe", "anomaly_score": 0.0724782035482396, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 5.0, "num_chunks": 3, "total_data_size": 531, "avg_chunk_size": 177.0, "prediction": "safe", "anomaly_score": 0.0830526643022363, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 1.0, "num_chunks": 3, "total_data_size": 360, "avg_chunk_size": 120.0, "prediction": "safe", "anomaly_score": 0.1485404871430726, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 0.0, "num_chunks": 17, "total_data_size": 37859, "avg_chunk_size": 2227.0, "prediction": "suspicious", "anomaly_score": -0.0586879626559678, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 4.0, "num_chunks": 15, "total_data_size": 1800, "avg_chunk_size": 120.0, "prediction": "suspicious", "anomaly_score": -0.0037693077379654, "violation_count": 3, "feature_violations": "fast_interval|many_chunks|large_total_size", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 0.0, "num_chunks": 3, "total_data_size": 3279, "avg_chunk_size": 1093.0, "prediction": "suspicious", "anomaly_score": -0.0418070991738741, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 0.0, "num_chunks": 1, "total_data_size": 30, "avg_chunk_size": 30.0, "prediction": "suspicious", "anomaly_score": -0.0455728975067483, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_01", "device_type": "health_monitor", "time_interval": 45.0, "num_chunks": 3, "total_data_size": 360, "avg_chunk_size": 120.0, "prediction": "safe", "anomaly_score": 0.1187307689129095, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 9.0, "num_chunks": 5, "total_data_size": 515, "avg_chunk_size": 103.0, "prediction": "safe", "anomaly_score": 0.07503927654373, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 5, "total_data_size": 690, "avg_chunk_size": 138.0, "prediction": "safe", "anomaly_score": 0.1187646627802361, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 9.0, "num_chunks": 5, "total_data_size": 555, "avg_chunk_size": 111.0, "prediction": "safe", "anomaly_score": 0.097338415346427, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 5, "total_data_size": 600, "avg_chunk_size": 120.0, "prediction": "safe", "anomaly_score": 0.0992022297009099, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 9.0, "num_chunks": 5, "total_data_size": 755, "avg_chunk_size": 151.0, "prediction": "safe", "anomaly_score": 0.0991787009246029, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 12.0, "num_chunks": 4, "total_data_size": 468, "avg_chunk_size": 117.0, "prediction": "safe", "anomaly_score": 0.101954778915062, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 5, "total_data_size": 725, "avg_chunk_size": 145.0, "prediction": "safe", "anomaly_score": 0.101251751136545, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 3, "total_data_size": 459, "avg_chunk_size": 153.0, "prediction": "safe", "anomaly_score": 0.1279051668652196, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 12.0, "num_chunks": 4, "total_data_size": 540, "avg_chunk_size": 135.0, "prediction": "safe", "anomaly_score": 0.1311627525786944, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 3, "total_data_size": 429, "avg_chunk_size": 143.0, "prediction": "safe", "anomaly_score": 0.1525527390617903, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 8.0, "num_chunks": 3, "total_data_size": 351, "avg_chunk_size": 117.0, "prediction": "safe", "anomaly_score": 0.1162837174803211, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 5, "total_data_size": 480, "avg_chunk_size": 96.0, "prediction": "safe", "anomaly_score": 0.0235351177222451, "violation_count": 1, "feature_violations": "small_avg_chunk", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 5, "total_data_size": 990, "avg_chunk_size": 198.0, "prediction": "suspicious", "anomaly_score": -0.0027032507629998, "violation_count": 2, "feature_violations": "large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "inspect"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 12.0, "num_chunks": 4, "total_data_size": 696, "avg_chunk_size": 174.0, "prediction": "safe", "anomaly_score": 0.0806514235481605, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 11.0, "num_chunks": 2, "total_data_size": 254, "avg_chunk_size": 127.0, "prediction": "safe", "anomaly_score": 0.1106748967369788, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 12.0, "num_chunks": 2, "total_data_size": 290, "avg_chunk_size": 145.0, "prediction": "safe", "anomaly_score": 0.0763447167845379, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 10.0, "num_chunks": 2, "total_data_size": 288, "avg_chunk_size": 144.0, "prediction": "safe", "anomaly_score": 0.1050322708028536, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 7.0, "num_chunks": 5, "total_data_size": 480, "avg_chunk_size": 96.0, "prediction": "safe", "anomaly_score": 0.0567740109008899, "violation_count": 1, "feature_violations": "small_avg_chunk", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 6.0, "num_chunks": 3, "total_data_size": 468, "avg_chunk_size": 156.0, "prediction": "safe", "anomaly_score": 0.1084169962440486, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 11.0, "num_chunks": 2, "total_data_size": 226, "avg_chunk_size": 113.0, "prediction": "safe", "anomaly_score": 0.0789662055247044, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 1.0, "num_chunks": 5, "total_data_size": 855, "avg_chunk_size": 171.0, "prediction": "safe", "anomaly_score": 0.0627646927189161, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 0.0, "num_chunks": 19, "total_data_size": 41553, "avg_chunk_size": 2187.0, "prediction": "suspicious", "anomaly_score": -0.0297488262765139, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 11.0, "num_chunks": 19, "total_data_size": 3249, "avg_chunk_size": 171.0, "prediction": "suspicious", "anomaly_score": -0.0004302543575733, "violation_count": 2, "feature_violations": "many_chunks|large_total_size", "decision_source": "ml_and_baseline", "action": "inspect"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 0.0, "num_chunks": 5, "total_data_size": 5475, "avg_chunk_size": 1095.0, "prediction": "suspicious", "anomaly_score": -0.0297488262765139, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 0.0, "num_chunks": 1, "total_data_size": 33, "avg_chunk_size": 33.0, "prediction": "suspicious", "anomaly_score": -0.0499851082338365, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "health_02", "device_type": "health_monitor", "time_interval": 48.0, "num_chunks": 5, "total_data_size": 855, "avg_chunk_size": 171.0, "prediction": "safe", "anomaly_score": 0.0152326863821928, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 19.0, "num_chunks": 7, "total_data_size": 3577, "avg_chunk_size": 511.0, "prediction": "safe", "anomaly_score": 0.1504211525006535, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 22.0, "num_chunks": 9, "total_data_size": 3987, "avg_chunk_size": 443.0, "prediction": "safe", "anomaly_score": 0.1473268196786607, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 23.0, "num_chunks": 10, "total_data_size": 4170, "avg_chunk_size": 417.0, "prediction": "safe", "anomaly_score": 0.1157773746034205, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 22.0, "num_chunks": 12, "total_data_size": 5616, "avg_chunk_size": 468.0, "prediction": "safe", "anomaly_score": 0.08234733175113, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 16.0, "num_chunks": 8, "total_data_size": 3312, "avg_chunk_size": 414.0, "prediction": "safe", "anomaly_score": 0.1211889874292009, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 18.0, "num_chunks": 12, "total_data_size": 6096, "avg_chunk_size": 508.0, "prediction": "safe", "anomaly_score": 0.0792606516029731, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 25.0, "num_chunks": 6, "total_data_size": 3288, "avg_chunk_size": 548.0, "prediction": "safe", "anomaly_score": 0.0187174267310871, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 23.0, "num_chunks": 6, "total_data_size": 3096, "avg_chunk_size": 516.0, "prediction": "safe", "anomaly_score": 0.0751446886864066, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 25.0, "num_chunks": 9, "total_data_size": 5274, "avg_chunk_size": 586.0, "prediction": "safe", "anomaly_score": 0.0704948865659393, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 19.0, "num_chunks": 12, "total_data_size": 6228, "avg_chunk_size": 519.0, "prediction": "safe", "anomaly_score": 0.1001371345485503, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 23.0, "num_chunks": 12, "total_data_size": 4236, "avg_chunk_size": 353.0, "prediction": "safe", "anomaly_score": 0.0263637080504913, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 22.0, "num_chunks": 7, "total_data_size": 2667, "avg_chunk_size": 381.0, "prediction": "safe", "anomaly_score": 0.1014908138067761, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 20.0, "num_chunks": 11, "total_data_size": 6138, "avg_chunk_size": 558.0, "prediction": "safe", "anomaly_score": 0.1033026480078014, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 16.0, "num_chunks": 11, "total_data_size": 4323, "avg_chunk_size": 393.0, "prediction": "safe", "anomaly_score": 0.0822874797237066, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 15.0, "num_chunks": 10, "total_data_size": 3990, "avg_chunk_size": 399.0, "prediction": "safe", "anomaly_score": 0.096498151720927, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 23.0, "num_chunks": 9, "total_data_size": 5301, "avg_chunk_size": 589.0, "prediction": "safe", "anomaly_score": 0.1017887644338072, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 24.0, "num_chunks": 11, "total_data_size": 5192, "avg_chunk_size": 472.0, "prediction": "safe", "anomaly_score": 0.0948261767683894, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 15.0, "num_chunks": 9, "total_data_size": 4401, "avg_chunk_size": 489.0, "prediction": "safe", "anomaly_score": 0.1089476529433806, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 15.0, "num_chunks": 8, "total_data_size": 3344, "avg_chunk_size": 418.0, "prediction": "safe", "anomaly_score": 0.0932212259283532, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 18.0, "num_chunks": 11, "total_data_size": 4939, "avg_chunk_size": 449.0, "prediction": "safe", "anomaly_score": 0.1072557569232494, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 2.0, "num_chunks": 32, "total_data_size": 80384, "avg_chunk_size": 2512.0, "prediction": "suspicious", "anomaly_score": -0.0506929270591962, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 1.0, "num_chunks": 9, "total_data_size": 4491, "avg_chunk_size": 499.0, "prediction": "safe", "anomaly_score": 0.1089525185262391, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 17.0, "num_chunks": 27, "total_data_size": 13473, "avg_chunk_size": 499.0, "prediction": "suspicious", "anomaly_score": 0.0138297785348167, "violation_count": 2, "feature_violations": "many_chunks|large_total_size", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 0.0, "num_chunks": 9, "total_data_size": 16497, "avg_chunk_size": 1833.0, "prediction": "suspicious", "anomaly_score": -0.0285250051609717, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 0.0, "num_chunks": 1, "total_data_size": 116, "avg_chunk_size": 116.0, "prediction": "suspicious", "anomaly_score": -0.0602387330438297, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_01", "device_type": "industrial_sensor", "time_interval": 105.0, "num_chunks": 9, "total_data_size": 4491, "avg_chunk_size": 499.0, "prediction": "safe", "anomaly_score": 0.0937842414166781, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 20.0, "num_chunks": 12, "total_data_size": 6480, "avg_chunk_size": 540.0, "prediction": "safe", "anomaly_score": 0.1119080244131545, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 18.0, "num_chunks": 12, "total_data_size": 6480, "avg_chunk_size": 540.0, "prediction": "safe", "anomaly_score": 0.0775815273286493, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 27.0, "num_chunks": 7, "total_data_size": 2877, "avg_chunk_size": 411.0, "prediction": "safe", "anomaly_score": 0.1061519646503943, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 28.0, "num_chunks": 12, "total_data_size": 6624, "avg_chunk_size": 552.0, "prediction": "safe", "anomaly_score": 0.1076209698017552, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 27.0, "num_chunks": 9, "total_data_size": 5319, "avg_chunk_size": 591.0, "prediction": "safe", "anomaly_score": 0.0712231775588415, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 18.0, "num_chunks": 9, "total_data_size": 4563, "avg_chunk_size": 507.0, "prediction": "safe", "anomaly_score": 0.0855579430655977, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 23.0, "num_chunks": 7, "total_data_size": 2541, "avg_chunk_size": 363.0, "prediction": "safe", "anomaly_score": 0.0793585105164045, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 19.0, "num_chunks": 10, "total_data_size": 3230, "avg_chunk_size": 323.0, "prediction": "safe", "anomaly_score": 0.076577301291423, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 24.0, "num_chunks": 13, "total_data_size": 5031, "avg_chunk_size": 387.0, "prediction": "safe", "anomaly_score": 0.0920139735314925, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 29.0, "num_chunks": 10, "total_data_size": 3760, "avg_chunk_size": 376.0, "prediction": "safe", "anomaly_score": 0.1195262699826512, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 19.0, "num_chunks": 9, "total_data_size": 2907, "avg_chunk_size": 323.0, "prediction": "safe", "anomaly_score": 0.072593059412203, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 19.0, "num_chunks": 13, "total_data_size": 7839, "avg_chunk_size": 603.0, "prediction": "suspicious", "anomaly_score": -0.040186568117598, "violation_count": 2, "feature_violations": "large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "inspect"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 28.0, "num_chunks": 11, "total_data_size": 4807, "avg_chunk_size": 437.0, "prediction": "safe", "anomaly_score": 0.1269064300908771, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 21.0, "num_chunks": 7, "total_data_size": 3430, "avg_chunk_size": 490.0, "prediction": "safe", "anomaly_score": 0.1100728145674859, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 18.0, "num_chunks": 12, "total_data_size": 6996, "avg_chunk_size": 583.0, "prediction": "safe", "anomaly_score": 0.0407585668239234, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 29.0, "num_chunks": 13, "total_data_size": 5265, "avg_chunk_size": 405.0, "prediction": "safe", "anomaly_score": 0.0654459660293799, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 30.0, "num_chunks": 12, "total_data_size": 3732, "avg_chunk_size": 311.0, "prediction": "suspicious", "anomaly_score": -0.0101957091931103, "violation_count": 1, "feature_violations": "small_avg_chunk", "decision_source": "ml_model", "action": "inspect"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 20.0, "num_chunks": 13, "total_data_size": 5603, "avg_chunk_size": 431.0, "prediction": "safe", "anomaly_score": 0.0533879648835103, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 20.0, "num_chunks": 9, "total_data_size": 4419, "avg_chunk_size": 491.0, "prediction": "safe", "anomaly_score": 0.1203100284574996, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 18.0, "num_chunks": 9, "total_data_size": 4932, "avg_chunk_size": 548.0, "prediction": "safe", "anomaly_score": 0.0750216479501577, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 3.0, "num_chunks": 10, "total_data_size": 4560, "avg_chunk_size": 456.0, "prediction": "safe", "anomaly_score": 0.0727959191006292, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 0.0, "num_chunks": 23, "total_data_size": 57638, "avg_chunk_size": 2506.0, "prediction": "suspicious", "anomaly_score": -0.055760375746883, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 15.0, "num_chunks": 22, "total_data_size": 10032, "avg_chunk_size": 456.0, "prediction": "suspicious", "anomaly_score": -0.0246046428002634, "violation_count": 3, "feature_violations": "fast_interval|many_chunks|large_total_size", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 0.0, "num_chunks": 10, "total_data_size": 14620, "avg_chunk_size": 1462.0, "prediction": "suspicious", "anomaly_score": -0.0485721007342356, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 0.0, "num_chunks": 2, "total_data_size": 212, "avg_chunk_size": 106.0, "prediction": "suspicious", "anomaly_score": -0.0502421184727237, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "industrial_02", "device_type": "industrial_sensor", "time_interval": 132.0, "num_chunks": 10, "total_data_size": 4560, "avg_chunk_size": 456.0, "prediction": "safe", "anomaly_score": 0.076041831947745, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 52.0, "num_chunks": 5, "total_data_size": 1530, "avg_chunk_size": 306.0, "prediction": "safe", "anomaly_score": 0.0874789507176547, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 45.0, "num_chunks": 5, "total_data_size": 1330, "avg_chunk_size": 266.0, "prediction": "safe", "anomaly_score": 0.0734803715893301, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 67.0, "num_chunks": 9, "total_data_size": 2106, "avg_chunk_size": 234.0, "prediction": "safe", "anomaly_score": 0.1035793331019259, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 54.0, "num_chunks": 8, "total_data_size": 2520, "avg_chunk_size": 315.0, "prediction": "safe", "anomaly_score": 0.1022269780085648, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 63.0, "num_chunks": 5, "total_data_size": 1450, "avg_chunk_size": 290.0, "prediction": "safe", "anomaly_score": 0.1297068239188586, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 51.0, "num_chunks": 6, "total_data_size": 1752, "avg_chunk_size": 292.0, "prediction": "safe", "anomaly_score": 0.1289201671462028, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 62.0, "num_chunks": 9, "total_data_size": 2394, "avg_chunk_size": 266.0, "prediction": "safe", "anomaly_score": 0.1250528008531893, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 65.0, "num_chunks": 9, "total_data_size": 2466, "avg_chunk_size": 274.0, "prediction": "safe", "anomaly_score": 0.1259605544966352, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 63.0, "num_chunks": 6, "total_data_size": 1656, "avg_chunk_size": 276.0, "prediction": "safe", "anomaly_score": 0.1502742848076388, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 48.0, "num_chunks": 6, "total_data_size": 1446, "avg_chunk_size": 241.0, "prediction": "safe", "anomaly_score": 0.1101391155258224, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 69.0, "num_chunks": 9, "total_data_size": 1962, "avg_chunk_size": 218.0, "prediction": "safe", "anomaly_score": 0.0428221883218729, "violation_count": 1, "feature_violations": "small_avg_chunk", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 48.0, "num_chunks": 5, "total_data_size": 1280, "avg_chunk_size": 256.0, "prediction": "safe", "anomaly_score": 0.0929086863001569, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 61.0, "num_chunks": 8, "total_data_size": 2592, "avg_chunk_size": 324.0, "prediction": "safe", "anomaly_score": 0.1022403834354321, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 64.0, "num_chunks": 8, "total_data_size": 2664, "avg_chunk_size": 333.0, "prediction": "safe", "anomaly_score": 0.0662556612571337, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 46.0, "num_chunks": 5, "total_data_size": 1580, "avg_chunk_size": 316.0, "prediction": "safe", "anomaly_score": 0.047930498345213, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 63.0, "num_chunks": 7, "total_data_size": 1715, "avg_chunk_size": 245.0, "prediction": "safe", "anomaly_score": 0.1457053215097508, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 52.0, "num_chunks": 7, "total_data_size": 1715, "avg_chunk_size": 245.0, "prediction": "safe", "anomaly_score": 0.1100643042639786, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 46.0, "num_chunks": 7, "total_data_size": 2016, "avg_chunk_size": 288.0, "prediction": "safe", "anomaly_score": 0.0998832993808416, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 72.0, "num_chunks": 9, "total_data_size": 2016, "avg_chunk_size": 224.0, "prediction": "safe", "anomaly_score": 0.0510389878337849, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 51.0, "num_chunks": 8, "total_data_size": 2368, "avg_chunk_size": 296.0, "prediction": "safe", "anomaly_score": 0.121849914325432, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 7.0, "num_chunks": 26, "total_data_size": 34476, "avg_chunk_size": 1326.0, "prediction": "suspicious", "anomaly_score": -0.0257782852717092, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 2.0, "num_chunks": 9, "total_data_size": 2466, "avg_chunk_size": 274.0, "prediction": "safe", "anomaly_score": 0.0542603254834224, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 38.0, "num_chunks": 19, "total_data_size": 5206, "avg_chunk_size": 274.0, "prediction": "suspicious", "anomaly_score": 0.0254469331864496, "violation_count": 3, "feature_violations": "fast_interval|many_chunks|large_total_size", "decision_source": "baseline_rules", "action": "block"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 0.0, "num_chunks": 9, "total_data_size": 16668, "avg_chunk_size": 1852.0, "prediction": "suspicious", "anomaly_score": -0.0257782852717092, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 0.0, "num_chunks": 2, "total_data_size": 146, "avg_chunk_size": 73.0, "prediction": "suspicious", "anomaly_score": -0.0637231546174218, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "meter_01", "device_type": "smart_meter", "time_interval": 328.0, "num_chunks": 9, "total_data_size": 2466, "avg_chunk_size": 274.0, "prediction": "safe", "anomaly_score": 0.0426594125690243, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 59.0, "num_chunks": 10, "total_data_size": 3720, "avg_chunk_size": 372.0, "prediction": "suspicious", "anomaly_score": -0.0263223298610418, "violation_count": 2, "feature_violations": "large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "inspect"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 67.0, "num_chunks": 6, "total_data_size": 2112, "avg_chunk_size": 352.0, "prediction": "safe", "anomaly_score": 0.1466387166458608, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 57.0, "num_chunks": 10, "total_data_size": 2870, "avg_chunk_size": 287.0, "prediction": "safe", "anomaly_score": 0.1345497010823316, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 72.0, "num_chunks": 8, "total_data_size": 1816, "avg_chunk_size": 227.0, "prediction": "safe", "anomaly_score": 0.1097328565146615, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 70.0, "num_chunks": 7, "total_data_size": 2499, "avg_chunk_size": 357.0, "prediction": "safe", "anomaly_score": 0.1236606476385704, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 64.0, "num_chunks": 9, "total_data_size": 2493, "avg_chunk_size": 277.0, "prediction": "safe", "anomaly_score": 0.1453471173081769, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 66.0, "num_chunks": 9, "total_data_size": 2421, "avg_chunk_size": 269.0, "prediction": "safe", "anomaly_score": 0.1530165522698616, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 58.0, "num_chunks": 5, "total_data_size": 1760, "avg_chunk_size": 352.0, "prediction": "safe", "anomaly_score": 0.0883685197676446, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 53.0, "num_chunks": 10, "total_data_size": 2910, "avg_chunk_size": 291.0, "prediction": "safe", "anomaly_score": 0.1368694445726261, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 70.0, "num_chunks": 6, "total_data_size": 1926, "avg_chunk_size": 321.0, "prediction": "safe", "anomaly_score": 0.1460247687969472, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 52.0, "num_chunks": 5, "total_data_size": 1160, "avg_chunk_size": 232.0, "prediction": "safe", "anomaly_score": 0.0481876789132109, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 51.0, "num_chunks": 9, "total_data_size": 2961, "avg_chunk_size": 329.0, "prediction": "safe", "anomaly_score": 0.1068855822443546, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 67.0, "num_chunks": 6, "total_data_size": 1746, "avg_chunk_size": 291.0, "prediction": "safe", "anomaly_score": 0.1630387713001173, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 69.0, "num_chunks": 7, "total_data_size": 1827, "avg_chunk_size": 261.0, "prediction": "safe", "anomaly_score": 0.1544590428708614, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 55.0, "num_chunks": 10, "total_data_size": 2520, "avg_chunk_size": 252.0, "prediction": "safe", "anomaly_score": 0.094712600538602, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 50.0, "num_chunks": 7, "total_data_size": 1897, "avg_chunk_size": 271.0, "prediction": "safe", "anomaly_score": 0.107591654123373, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 77.0, "num_chunks": 8, "total_data_size": 2152, "avg_chunk_size": 269.0, "prediction": "safe", "anomaly_score": 0.1190190502194687, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 79.0, "num_chunks": 7, "total_data_size": 2156, "avg_chunk_size": 308.0, "prediction": "safe", "anomaly_score": 0.1098362214076815, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 56.0, "num_chunks": 7, "total_data_size": 1428, "avg_chunk_size": 204.0, "prediction": "safe", "anomaly_score": 0.0570878797655147, "violation_count": 1, "feature_violations": "small_avg_chunk", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 71.0, "num_chunks": 10, "total_data_size": 2000, "avg_chunk_size": 200.0, "prediction": "safe", "anomaly_score": 0.0233110837445871, "violation_count": 1, "feature_violations": "small_avg_chunk", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 8.0, "num_chunks": 35, "total_data_size": 52395, "avg_chunk_size": 1497.0, "prediction": "suspicious", "anomaly_score": -0.0580334851111571, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 2.0, "num_chunks": 8, "total_data_size": 2512, "avg_chunk_size": 314.0, "prediction": "safe", "anomaly_score": 0.0597946021968673, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 59.0, "num_chunks": 25, "total_data_size": 7850, "avg_chunk_size": 314.0, "prediction": "suspicious", "anomaly_score": 0.0492890010309811, "violation_count": 2, "feature_violations": "many_chunks|large_total_size", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 0.0, "num_chunks": 8, "total_data_size": 8752, "avg_chunk_size": 1094.0, "prediction": "suspicious", "anomaly_score": -0.0568196466036852, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 0.0, "num_chunks": 1, "total_data_size": 70, "avg_chunk_size": 70.0, "prediction": "suspicious", "anomaly_score": -0.032810096822297, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "meter_02", "device_type": "smart_meter", "time_interval": 331.0, "num_chunks": 8, "total_data_size": 2512, "avg_chunk_size": 314.0, "prediction": "safe", "anomaly_score": 0.0890724533747006, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 30.0, "num_chunks": 3, "total_data_size": 774, "avg_chunk_size": 258.0, "prediction": "safe", "anomaly_score": 0.1171663282280601, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 32.0, "num_chunks": 6, "total_data_size": 1092, "avg_chunk_size": 182.0, "prediction": "safe", "anomaly_score": 0.1204579912828306, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 26.0, "num_chunks": 6, "total_data_size": 1188, "avg_chunk_size": 198.0, "prediction": "safe", "anomaly_score": 0.0935125177372049, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 26.0, "num_chunks": 5, "total_data_size": 1060, "avg_chunk_size": 212.0, "prediction": "safe", "anomaly_score": 0.1445340431218076, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 27.0, "num_chunks": 5, "total_data_size": 1095, "avg_chunk_size": 219.0, "prediction": "safe", "anomaly_score": 0.1651177438286191, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 35.0, "num_chunks": 3, "total_data_size": 663, "avg_chunk_size": 221.0, "prediction": "safe", "anomaly_score": 0.1679904002757229, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 35.0, "num_chunks": 5, "total_data_size": 1015, "avg_chunk_size": 203.0, "prediction": "safe", "anomaly_score": 0.1724512015863396, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 27.0, "num_chunks": 3, "total_data_size": 591, "avg_chunk_size": 197.0, "prediction": "safe", "anomaly_score": 0.1161532115117855, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 40.0, "num_chunks": 6, "total_data_size": 1434, "avg_chunk_size": 239.0, "prediction": "safe", "anomaly_score": 0.0967938738025154, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 33.0, "num_chunks": 6, "total_data_size": 1392, "avg_chunk_size": 232.0, "prediction": "safe", "anomaly_score": 0.1531365246419302, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 40.0, "num_chunks": 4, "total_data_size": 764, "avg_chunk_size": 191.0, "prediction": "safe", "anomaly_score": 0.0899452045566068, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 34.0, "num_chunks": 4, "total_data_size": 996, "avg_chunk_size": 249.0, "prediction": "safe", "anomaly_score": 0.1554796978400806, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 35.0, "num_chunks": 5, "total_data_size": 1170, "avg_chunk_size": 234.0, "prediction": "safe", "anomaly_score": 0.1705011913685662, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 27.0, "num_chunks": 4, "total_data_size": 956, "avg_chunk_size": 239.0, "prediction": "safe", "anomaly_score": 0.1772671473105115, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 30.0, "num_chunks": 4, "total_data_size": 876, "avg_chunk_size": 219.0, "prediction": "safe", "anomaly_score": 0.1571620385910815, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 26.0, "num_chunks": 6, "total_data_size": 1512, "avg_chunk_size": 252.0, "prediction": "safe", "anomaly_score": 0.0726435184034698, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 35.0, "num_chunks": 4, "total_data_size": 988, "avg_chunk_size": 247.0, "prediction": "safe", "anomaly_score": 0.1660204502094081, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 28.0, "num_chunks": 3, "total_data_size": 651, "avg_chunk_size": 217.0, "prediction": "safe", "anomaly_score": 0.1470642221506043, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 27.0, "num_chunks": 4, "total_data_size": 760, "avg_chunk_size": 190.0, "prediction": "safe", "anomaly_score": 0.1467886460233892, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 40.0, "num_chunks": 6, "total_data_size": 1164, "avg_chunk_size": 194.0, "prediction": "safe", "anomaly_score": 0.1014644971925231, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 4.0, "num_chunks": 22, "total_data_size": 46904, "avg_chunk_size": 2132.0, "prediction": "suspicious", "anomaly_score": -0.0601175047039918, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 1.0, "num_chunks": 4, "total_data_size": 932, "avg_chunk_size": 233.0, "prediction": "safe", "anomaly_score": 0.1162657511878123, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 33.0, "num_chunks": 24, "total_data_size": 5592, "avg_chunk_size": 233.0, "prediction": "suspicious", "anomaly_score": 0.0595116607828754, "violation_count": 2, "feature_violations": "many_chunks|large_total_size", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 0.0, "num_chunks": 4, "total_data_size": 4992, "avg_chunk_size": 1248.0, "prediction": "suspicious", "anomaly_score": -0.0524848890882025, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 0.0, "num_chunks": 1, "total_data_size": 60, "avg_chunk_size": 60.0, "prediction": "suspicious", "anomaly_score": -0.0431693186396898, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "temp_01", "device_type": "temperature_sensor", "time_interval": 162.0, "num_chunks": 4, "total_data_size": 932, "avg_chunk_size": 233.0, "prediction": "safe", "anomaly_score": 0.1129922115507884, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 31.0, "num_chunks": 6, "total_data_size": 1176, "avg_chunk_size": 196.0, "prediction": "safe", "anomaly_score": 0.1315952704426821, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 25.0, "num_chunks": 3, "total_data_size": 615, "avg_chunk_size": 205.0, "prediction": "safe", "anomaly_score": 0.0831989753836679, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 40.0, "num_chunks": 3, "total_data_size": 744, "avg_chunk_size": 248.0, "prediction": "safe", "anomaly_score": 0.1150958682247648, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 42.0, "num_chunks": 6, "total_data_size": 1422, "avg_chunk_size": 237.0, "prediction": "safe", "anomaly_score": 0.0950636997264255, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 45.0, "num_chunks": 3, "total_data_size": 549, "avg_chunk_size": 183.0, "prediction": "safe", "anomaly_score": 0.0730881517708996, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 45.0, "num_chunks": 6, "total_data_size": 1554, "avg_chunk_size": 259.0, "prediction": "suspicious", "anomaly_score": 0.014836449050689, "violation_count": 2, "feature_violations": "large_total_size|large_avg_chunk", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 30.0, "num_chunks": 3, "total_data_size": 732, "avg_chunk_size": 244.0, "prediction": "safe", "anomaly_score": 0.1305565082586454, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 26.0, "num_chunks": 6, "total_data_size": 1176, "avg_chunk_size": 196.0, "prediction": "safe", "anomaly_score": 0.1274031793961211, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 45.0, "num_chunks": 3, "total_data_size": 687, "avg_chunk_size": 229.0, "prediction": "safe", "anomaly_score": 0.0875856864911159, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 29.0, "num_chunks": 5, "total_data_size": 1240, "avg_chunk_size": 248.0, "prediction": "safe", "anomaly_score": 0.1007543000735732, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 33.0, "num_chunks": 5, "total_data_size": 955, "avg_chunk_size": 191.0, "prediction": "safe", "anomaly_score": 0.1597963680040336, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 26.0, "num_chunks": 5, "total_data_size": 850, "avg_chunk_size": 170.0, "prediction": "safe", "anomaly_score": 0.0672304620922942, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 43.0, "num_chunks": 3, "total_data_size": 708, "avg_chunk_size": 236.0, "prediction": "safe", "anomaly_score": 0.1138518703607238, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 41.0, "num_chunks": 3, "total_data_size": 582, "avg_chunk_size": 194.0, "prediction": "safe", "anomaly_score": 0.1035888728632293, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 38.0, "num_chunks": 6, "total_data_size": 1284, "avg_chunk_size": 214.0, "prediction": "safe", "anomaly_score": 0.1430472305695624, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 25.0, "num_chunks": 6, "total_data_size": 1494, "avg_chunk_size": 249.0, "prediction": "safe", "anomaly_score": 0.0205708482007302, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 29.0, "num_chunks": 6, "total_data_size": 1344, "avg_chunk_size": 224.0, "prediction": "safe", "anomaly_score": 0.1096453112199343, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 28.0, "num_chunks": 3, "total_data_size": 756, "avg_chunk_size": 252.0, "prediction": "safe", "anomaly_score": 0.1241877819495627, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 31.0, "num_chunks": 4, "total_data_size": 940, "avg_chunk_size": 235.0, "prediction": "safe", "anomaly_score": 0.1326666215707386, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 38.0, "num_chunks": 3, "total_data_size": 531, "avg_chunk_size": 177.0, "prediction": "safe", "anomaly_score": 0.0874245880106137, "violation_count": 0, "feature_violations": NaN, "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 4.0, "num_chunks": 16, "total_data_size": 30624, "avg_chunk_size": 1914.0, "prediction": "suspicious", "anomaly_score": -0.0633150368782474, "violation_count": 4, "feature_violations": "fast_interval|many_chunks|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 1.0, "num_chunks": 4, "total_data_size": 936, "avg_chunk_size": 234.0, "prediction": "safe", "anomaly_score": 0.0794560201489941, "violation_count": 1, "feature_violations": "fast_interval", "decision_source": "normal_profile", "action": "allow"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 36.0, "num_chunks": 17, "total_data_size": 3978, "avg_chunk_size": 234.0, "prediction": "suspicious", "anomaly_score": 0.0615690483043367, "violation_count": 2, "feature_violations": "many_chunks|large_total_size", "decision_source": "baseline_rules", "action": "inspect"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 0.0, "num_chunks": 4, "total_data_size": 7048, "avg_chunk_size": 1762.0, "prediction": "suspicious", "anomaly_score": -0.0625580591977712, "violation_count": 3, "feature_violations": "fast_interval|large_total_size|large_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 0.0, "num_chunks": 1, "total_data_size": 56, "avg_chunk_size": 56.0, "prediction": "suspicious", "anomaly_score": -0.0373773631595731, "violation_count": 4, "feature_violations": "fast_interval|few_chunks|small_total_size|small_avg_chunk", "decision_source": "ml_and_baseline", "action": "block"}, {"device_id": "temp_02", "device_type": "temperature_sensor", "time_interval": 184.0, "num_chunks": 4, "total_data_size": 936, "avg_chunk_size": 234.0, "prediction": "safe", "anomaly_score": 0.0751869276954831, "violation_count": 1, "feature_violations": "slow_interval", "decision_source": "normal_profile", "action": "allow"}];
+    const baselines = {"temp_01": {"device_type": "temperature_sensor", "interval": [25, 40], "chunks": [3, 6], "avg_chunk": [180, 260]}, "temp_02": {"device_type": "temperature_sensor", "interval": [25, 45], "chunks": [3, 6], "avg_chunk": [170, 255]}, "meter_01": {"device_type": "smart_meter", "interval": [45, 75], "chunks": [5, 9], "avg_chunk": [220, 340]}, "meter_02": {"device_type": "smart_meter", "interval": [50, 80], "chunks": [5, 10], "avg_chunk": [210, 360]}, "camera_01": {"device_type": "security_camera", "interval": [8, 15], "chunks": [12, 20], "avg_chunk": [850, 1300]}, "camera_02": {"device_type": "security_camera", "interval": [10, 18], "chunks": [10, 18], "avg_chunk": [780, 1250]}, "health_01": {"device_type": "health_monitor", "interval": [5, 10], "chunks": [2, 4], "avg_chunk": [90, 180]}, "health_02": {"device_type": "health_monitor", "interval": [6, 12], "chunks": [2, 5], "avg_chunk": [100, 190]}, "industrial_01": {"device_type": "industrial_sensor", "interval": [15, 25], "chunks": [6, 12], "avg_chunk": [350, 620]}, "industrial_02": {"device_type": "industrial_sensor", "interval": [18, 30], "chunks": [7, 13], "avg_chunk": [320, 600]}};
+    const positions = {
+      iot: { x: 0, y: 0 },
+      fog: { x: 0, y: 0 },
+      model: { x: 0, y: 0 },
+      cloud: { x: 0, y: 0 },
+      alert: { x: 0, y: 0 }
+    };
+
+    let index = 0;
+    let phase = 0;
+    let running = false;
+    let busy = false;
+    let timer = null;
+    let total = 0;
+    let safe = 0;
+    let suspicious = 0;
+    let currentChunks = [];
+    let speedMultiplier = 1;
+
+    const stage = document.getElementById("stage");
+    const chunkLayer = document.getElementById("chunkLayer");
+    const playBtn = document.getElementById("playBtn");
+    const prevBtn = document.getElementById("prevBtn");
+    const stepBtn = document.getElementById("stepBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const speedBtns = document.querySelectorAll(".speedBtn");
+    const log = document.getElementById("log");
+    const decision = document.getElementById("decision");
+
+    function nodeCenter(id) {
+      const node = document.getElementById(id);
+      const stageBox = stage.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      return {
+        x: box.left - stageBox.left + box.width / 2,
+        y: box.top - stageBox.top + box.height / 2
+      };
+    }
+
+    function setLine(id, from, to) {
+      const line = document.getElementById(id);
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      line.style.left = `${from.x}px`;
+      line.style.top = `${from.y}px`;
+      line.style.width = `${Math.sqrt(dx * dx + dy * dy)}px`;
+      line.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    }
+
+    function layout() {
+      Object.assign(positions.iot, nodeCenter("iot"));
+      Object.assign(positions.fog, nodeCenter("fog"));
+      Object.assign(positions.model, nodeCenter("model"));
+      Object.assign(positions.cloud, nodeCenter("cloud"));
+      Object.assign(positions.alert, nodeCenter("alert"));
+
+      setLine("lineIotFog", positions.iot, positions.fog);
+      setLine("lineFogModel", positions.fog, positions.model);
+      setLine("lineModelCloud", positions.model, positions.cloud);
+      setLine("lineModelAlert", positions.model, positions.alert);
+
+      if (currentChunks.length === 0 && index < transmissions.length) {
+        prepareTransmission();
+      } else {
+        const base =
+          phase === 0 ? positions.iot :
+          phase === 1 ? positions.fog :
+          phase === 2 ? positions.model :
+          positions[transmissions[index].prediction === "safe" ? "cloud" : "alert"];
+        placeChunks(base);
+      }
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms / speedMultiplier));
+    }
+
+    function activate(id) {
+      document.querySelectorAll(".node").forEach((node) => node.classList.remove("active"));
+      if (id) document.getElementById(id).classList.add("active");
+    }
+
+    function updateCurrent(row) {
+      document.getElementById("deviceId").textContent = row.device_id;
+      document.getElementById("interval").textContent = `${Number(row.time_interval).toFixed(1)} s`;
+      document.getElementById("chunks").textContent = row.num_chunks;
+      document.getElementById("size").textContent = `${row.total_data_size} bytes`;
+      document.getElementById("avg").textContent = `${Number(row.avg_chunk_size).toFixed(1)} bytes`;
+      document.getElementById("score").textContent = phase < 3 ? "not checked" : Number(row.anomaly_score).toFixed(4);
+      updateBaseline(row);
+    }
+
+    function getBaseline(row) {
+      return baselines[row.device_id] || {
+        interval: [25, 40],
+        chunks: [3, 6],
+        avg_chunk: [180, 260]
+      };
+    }
+
+    function updateBaseline(row) {
+      const baseline = getBaseline(row);
+      const totalMin = baseline.chunks[0] * baseline.avg_chunk[0];
+      const totalMax = baseline.chunks[1] * baseline.avg_chunk[1];
+      document.getElementById("baseline").innerHTML = `
+        <div><strong>Device type:</strong> ${baseline.device_type || "IoT device"}</div>
+        <div><strong>Time interval:</strong> usually ${baseline.interval[0]}-${baseline.interval[1]} seconds</div>
+        <div><strong>Chunks:</strong> usually ${baseline.chunks[0]}-${baseline.chunks[1]} chunks</div>
+        <div><strong>Total size:</strong> usually ${totalMin}-${totalMax} bytes</div>
+        <div><strong>Avg chunk:</strong> usually ${baseline.avg_chunk[0]}-${baseline.avg_chunk[1]} bytes</div>
+      `;
+    }
+
+    function positionInRange(value, min, max) {
+      if (max === min) return 0.5;
+      return (Number(value) - min) / (max - min);
+    }
+
+    function boundaryReason(name, value, min, max, unit) {
+      const position = positionInRange(value, min, max);
+      if (position >= 0.85) {
+        return `${name} is technically inside the normal range, but it is very close to the high edge: ${Number(value).toFixed(1)}${unit} vs normal ${min}-${max}${unit}`;
+      }
+      if (position <= 0.15) {
+        return `${name} is technically inside the normal range, but it is very close to the low edge: ${Number(value).toFixed(1)}${unit} vs normal ${min}-${max}${unit}`;
+      }
+      return "";
+    }
+
+    function updateStats() {
+      document.getElementById("totalCount").textContent = total;
+      document.getElementById("safeCount").textContent = safe;
+      document.getElementById("alertCount").textContent = suspicious;
+    }
+
+    function completedCount() {
+      return Math.max(0, Math.min(transmissions.length, index + (phase === 3 ? 1 : 0)));
+    }
+
+    function refreshProgress() {
+      const completed = completedCount();
+      const completedRows = transmissions.slice(0, completed);
+      total = completedRows.length;
+      safe = completedRows.filter((row) => row.prediction === "safe").length;
+      suspicious = completedRows.filter((row) => row.prediction === "suspicious").length;
+      updateStats();
+
+      log.innerHTML = "";
+      completedRows.slice().reverse().forEach((row) => addLog(row));
+      prevBtn.disabled = busy || (index === 0 && phase === 0);
+    }
+
+    function chunkPosition(base, chunkIndex, totalChunks) {
+      const columns = Math.min(totalChunks, 6);
+      const col = chunkIndex % columns;
+      const row = Math.floor(chunkIndex / columns);
+      const xOffset = (col - (columns - 1) / 2) * 68;
+      const yOffset = 80 + row * 70;
+      return { x: base.x + xOffset, y: base.y + yOffset };
+    }
+
+    function moveChunk(chunk, position) {
+      chunk.style.left = `${position.x - 29}px`;
+      chunk.style.top = `${position.y - 29}px`;
+    }
+
+    function placeChunks(base) {
+      currentChunks.forEach((chunk, chunkIndex) => {
+        moveChunk(chunk, chunkPosition(base, chunkIndex, currentChunks.length));
+      });
+    }
+
+    function prepareTransmission() {
+      if (index >= transmissions.length) return;
+      const row = transmissions[index];
+      const chunkCount = Number(row.num_chunks);
+      const avgSize = Number(row.avg_chunk_size);
+      const scaledInterval = Math.min(Number(row.time_interval), 5);
+      const chunkGap = scaledInterval / Math.max(chunkCount, 1);
+
+      chunkLayer.innerHTML = "";
+      currentChunks = [];
+      updateCurrent(row);
+      activate("iot");
+      decision.className = "decision";
+      decision.innerHTML = `
+        <strong>Transmission ${index + 1} is ready at the IoT device.</strong>
+        <div>${chunkCount} square chunks will be sent one by one to the fog node.</div>
+        <div>Original interval: ${Number(row.time_interval).toFixed(1)}s. Demo-scaled interval: ${scaledInterval.toFixed(1)}s. Gap per chunk: ${chunkGap.toFixed(2)}s.</div>
+      `;
+      document.getElementById("cloud").classList.remove("outcome-safe");
+      document.getElementById("alert").classList.remove("outcome-suspicious");
+      refreshProgress();
+
+      for (let i = 0; i < chunkCount; i += 1) {
+        const chunk = document.createElement("div");
+        chunk.className = "chunk waiting";
+        chunk.innerHTML = `<strong>${i + 1}</strong><span>${avgSize.toFixed(1)} B</span><span>${chunkGap.toFixed(2)}s</span>`;
+        chunkLayer.appendChild(chunk);
+        currentChunks.push(chunk);
+      }
+      placeChunks(positions.iot);
+    }
+
+    function explainDecision(row) {
+      const reasons = [];
+      const interval = Number(row.time_interval);
+      const chunks = Number(row.num_chunks);
+      const size = Number(row.total_data_size);
+      const avg = Number(row.avg_chunk_size);
+      const baseline = getBaseline(row);
+      const totalMin = baseline.chunks[0] * baseline.avg_chunk[0];
+      const totalMax = baseline.chunks[1] * baseline.avg_chunk[1];
+      const boundaryReasons = [
+        boundaryReason("time interval", interval, baseline.interval[0], baseline.interval[1], "s"),
+        boundaryReason("chunk count", chunks, baseline.chunks[0], baseline.chunks[1], ""),
+        boundaryReason("total data size", size, totalMin, totalMax, " bytes"),
+        boundaryReason("average chunk size", avg, baseline.avg_chunk[0], baseline.avg_chunk[1], " bytes")
+      ].filter(Boolean);
+      const scoreText = Number(row.anomaly_score).toFixed(4);
+
+      if (interval < baseline.interval[0]) {
+        reasons.push(`time interval is only ${interval.toFixed(1)}s, faster than this device's normal ${baseline.interval[0]}-${baseline.interval[1]}s gap`);
+      } else if (interval > baseline.interval[1]) {
+        reasons.push(`time interval is ${interval.toFixed(1)}s, outside this device's normal ${baseline.interval[0]}-${baseline.interval[1]}s gap`);
+      }
+
+      if (chunks < baseline.chunks[0]) {
+        reasons.push(`chunk count is ${chunks}, below this device's normal ${baseline.chunks[0]}-${baseline.chunks[1]} chunks`);
+      } else if (chunks > baseline.chunks[1]) {
+        reasons.push(`chunk count is ${chunks}, above this device's normal ${baseline.chunks[0]}-${baseline.chunks[1]} chunks`);
+      }
+
+      if (size < totalMin) {
+        reasons.push(`total size is ${size} bytes, below this device's normal ${totalMin}-${totalMax} byte range`);
+      } else if (size > totalMax) {
+        reasons.push(`total size is ${size} bytes, above this device's normal ${totalMin}-${totalMax} byte range`);
+      }
+
+      if (avg < baseline.avg_chunk[0]) {
+        reasons.push(`average chunk size is ${avg.toFixed(1)} bytes, below this device's normal ${baseline.avg_chunk[0]}-${baseline.avg_chunk[1]} byte range`);
+      } else if (avg > baseline.avg_chunk[1]) {
+        reasons.push(`average chunk size is ${avg.toFixed(1)} bytes, above this device's normal ${baseline.avg_chunk[0]}-${baseline.avg_chunk[1]} byte range`);
+      }
+
+      if (row.prediction === "safe") {
+        return `
+          <strong>Normal behavior detected after ML scoring.</strong>
+          <div>The Isolation Forest score is ${scoreText}. A positive score means the feature pattern is close enough to the learned normal behavior, so the fog node forwards ${row.device_id} to the cloud.</div>
+        `;
+      }
+
+      return `
+        <strong>Anomaly detected after ML scoring.</strong>
+        <div>The fog node does not forward ${row.device_id} directly to the cloud because:</div>
+        <ul class="reason-list">
+          ${(
+            reasons.length
+              ? reasons
+              : [
+                  ...boundaryReasons,
+                  `the ML score is ${scoreText}. Negative scores mean Isolation Forest isolated this feature combination quickly, so it is rare compared with this device's training data`
+                ]
+          ).map((reason) => `<li>${reason}</li>`).join("")}
+        </ul>
+        <div><strong>Score basis:</strong> Isolation Forest uses time interval, number of chunks, total data size, and average chunk size after scaling. It compares the combined pattern with normal ${baseline.device_type || "device"} transmissions.</div>
+      `;
+    }
+
+    function addLog(row) {
+      const entry = document.createElement("div");
+      entry.className = "log-row";
+      entry.innerHTML = `
+        <span class="badge ${row.prediction}">${row.prediction.toUpperCase()}</span>
+        <span>${row.device_id}: ${row.action} | score ${Number(row.anomaly_score).toFixed(4)}</span>
+      `;
+      log.prepend(entry);
+    }
+
+    async function stepOnce() {
+      if (busy) return;
+      if (index >= transmissions.length) {
+        running = false;
+        playBtn.textContent = "Start";
+        return;
+      }
+
+      busy = true;
+      prevBtn.disabled = true;
+      stepBtn.disabled = true;
+      const row = transmissions[index];
+
+      if (currentChunks.length === 0) {
+        prepareTransmission();
+      }
+
+      if (phase === 0) {
+        const scaledInterval = Math.min(Number(row.time_interval), 5);
+        const chunkGapMs = Math.max((scaledInterval / Math.max(Number(row.num_chunks), 1)) * 1000, 250);
+        activate("fog");
+        decision.className = "decision";
+        decision.innerHTML = `
+          <strong>Step 1: IoT device sends chunks to fog node.</strong>
+          <div>Chunks move one by one. Original time interval is ${Number(row.time_interval).toFixed(1)}s, scaled to ${scaledInterval.toFixed(1)}s for this demo.</div>
+        `;
+
+        for (let i = 0; i < currentChunks.length; i += 1) {
+          moveChunk(currentChunks[i], chunkPosition(positions.fog, i, currentChunks.length));
+          await sleep(chunkGapMs);
+        }
+        phase = 1;
+      } else if (phase === 1) {
+        activate("model");
+        decision.className = "decision";
+        decision.innerHTML = `
+          <strong>Step 2: Fog node forwards extracted features to ML model.</strong>
+          <div>The model receives interval, chunk count, total size, and average chunk size. Still no safe/anomaly label until scoring finishes.</div>
+        `;
+        currentChunks.forEach((chunk, i) => {
+          moveChunk(chunk, chunkPosition(positions.model, i, currentChunks.length));
+        });
+        await sleep(1100);
+        phase = 2;
+      } else if (phase === 2) {
+        const isSafe = row.prediction === "safe";
+        const destination = isSafe ? "cloud" : "alert";
+        activate(destination);
+        document.getElementById(destination).classList.add(
+          isSafe ? "outcome-safe" : "outcome-suspicious"
+        );
+        currentChunks.forEach((chunk, i) => {
+          chunk.className = `chunk ${row.prediction}`;
+          moveChunk(chunk, chunkPosition(positions[destination], i, currentChunks.length));
+        });
+
+        phase = 3;
+        updateCurrent(row);
+        decision.className = `decision ${row.prediction}`;
+        decision.innerHTML = explainDecision(row);
+        refreshProgress();
+        await sleep(1300);
+      } else {
+        index += 1;
+        phase = 0;
+        currentChunks = [];
+        chunkLayer.innerHTML = "";
+        if (running && index < transmissions.length) prepareTransmission();
+      }
+
+      prevBtn.disabled = index === 0 && phase === 0;
+      stepBtn.disabled = false;
+      busy = false;
+    }
+
+    function setChunksState(className, base) {
+      currentChunks.forEach((chunk, i) => {
+        chunk.className = `chunk ${className}`;
+        moveChunk(chunk, chunkPosition(base, i, currentChunks.length));
+      });
+    }
+
+    async function previousStep() {
+      if (busy || (index === 0 && phase === 0)) return;
+
+      running = false;
+      playBtn.textContent = "Start";
+      clearTimeout(timer);
+      busy = true;
+      prevBtn.disabled = true;
+      stepBtn.disabled = true;
+
+      if (phase === 0) {
+        index -= 1;
+        phase = 3;
+        prepareTransmission();
+        const row = transmissions[index];
+        const destination = row.prediction === "safe" ? "cloud" : "alert";
+        document.getElementById(destination).classList.add(
+          row.prediction === "safe" ? "outcome-safe" : "outcome-suspicious"
+        );
+        activate(destination);
+        setChunksState(row.prediction, positions[destination]);
+        decision.className = `decision ${row.prediction}`;
+        decision.innerHTML = explainDecision(row);
+        updateCurrent(row);
+      } else if (phase === 3) {
+        const row = transmissions[index];
+        phase = 2;
+        document.getElementById("cloud").classList.remove("outcome-safe");
+        document.getElementById("alert").classList.remove("outcome-suspicious");
+        activate("model");
+        setChunksState("waiting", positions.model);
+        decision.className = "decision";
+        decision.innerHTML = `
+          <strong>Back to Step 2.</strong>
+          <div>The chunks are at the Isolation Forest model. Press Step to score and route them again.</div>
+        `;
+        updateCurrent(row);
+      } else if (phase === 2) {
+        const row = transmissions[index];
+        phase = 1;
+        activate("fog");
+        setChunksState("waiting", positions.fog);
+        decision.className = "decision";
+        decision.innerHTML = `
+          <strong>Back to fog node.</strong>
+          <div>The fog node has received the chunks. Press Step to send extracted features to the ML model.</div>
+        `;
+        updateCurrent(row);
+      } else if (phase === 1) {
+        const row = transmissions[index];
+        phase = 0;
+        activate("iot");
+        setChunksState("waiting", positions.iot);
+        const scaledInterval = Math.min(Number(row.time_interval), 5);
+        const chunkGap = scaledInterval / Math.max(Number(row.num_chunks), 1);
+        decision.className = "decision";
+        decision.innerHTML = `
+          <strong>Back to IoT device.</strong>
+          <div>${row.num_chunks} square chunks are ready to be sent again.</div>
+          <div>Original interval: ${Number(row.time_interval).toFixed(1)}s. Demo-scaled interval: ${scaledInterval.toFixed(1)}s. Gap per chunk: ${chunkGap.toFixed(2)}s.</div>
+        `;
+        updateCurrent(row);
+      }
+
+      refreshProgress();
+      await sleep(250);
+      prevBtn.disabled = index === 0 && phase === 0;
+      stepBtn.disabled = false;
+      busy = false;
+    }
+
+    async function loop() {
+      if (!running) return;
+      await stepOnce();
+      if (running) timer = setTimeout(loop, (phase === 0 ? 1100 : 900) / speedMultiplier);
+    }
+
+    playBtn.addEventListener("click", () => {
+      running = !running;
+      playBtn.textContent = running ? "Pause" : "Start";
+      if (running) loop();
+      else clearTimeout(timer);
+    });
+
+    stepBtn.addEventListener("click", async () => {
+      running = false;
+      playBtn.textContent = "Start";
+      clearTimeout(timer);
+      await stepOnce();
+    });
+
+    prevBtn.addEventListener("click", async () => {
+      await previousStep();
+    });
+
+    speedBtns.forEach((button) => {
+      button.addEventListener("click", () => {
+        speedMultiplier = Number(button.dataset.speed);
+        speedBtns.forEach((speedButton) => speedButton.classList.remove("active-speed"));
+        button.classList.add("active-speed");
+      });
+    });
+
+    resetBtn.addEventListener("click", () => {
+      running = false;
+      busy = false;
+      clearTimeout(timer);
+      playBtn.textContent = "Start";
+      prevBtn.disabled = true;
+      stepBtn.disabled = false;
+      index = 0;
+      phase = 0;
+      total = 0;
+      safe = 0;
+      suspicious = 0;
+      currentChunks = [];
+      chunkLayer.innerHTML = "";
+      log.innerHTML = "";
+      decision.className = "decision";
+      decision.textContent = "Press Step to move one phase at a time, or Start for automatic playback.";
+      document.getElementById("cloud").classList.remove("outcome-safe");
+      document.getElementById("alert").classList.remove("outcome-suspicious");
+      updateStats();
+      activate(null);
+      prepareTransmission();
+    });
+
+    window.addEventListener("resize", layout);
+    window.addEventListener("load", layout);
+  </script>
+</body>
+</html>
